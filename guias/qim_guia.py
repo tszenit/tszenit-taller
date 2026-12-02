@@ -70,6 +70,14 @@ INSTR_G = [
     "Cada pregunta tiene un código QR: escanéalo después de responder para ver su solución paso a paso.",
 ]
 def INSTR_S(n_mc, n_d, pts_d, minutos):
+    if n_d == 0:   # examen solo de alternativas (formato del examen QIM100E: 15 preguntas)
+        return [
+            f"Este examen tiene {n_mc} preguntas de selección múltiple con cinco alternativas (a, b, c, d y e); en cada una, solo una es correcta. Todas las preguntas valen lo mismo.",
+            f"Tiempo sugerido: {minutos} minutos. Marca tus respuestas en la hoja de respuestas al final del cuadernillo. Puedes usar calculadora científica.",
+            "Abarca toda la materia del curso: estequiometría, enlace y fuerzas intermoleculares, estado sólido, termodinámica, cinética, equilibrio, ácido-base y redox.",
+            "Preguntas originales, alineadas con los contenidos de QIM100E Química para Ingeniería (UC) y la bibliografía del curso (Petrucci, Chang, Brown).",
+            "Cada pregunta tiene un código QR: escanéalo después de responder para ver su solución paso a paso.",
+        ]
     return [
         f"Esta prueba tiene dos partes. Parte I: {n_mc} preguntas de selección múltiple con cinco alternativas (a, b, c, d y e); en cada una, solo una es correcta ({4*n_mc} puntos, 4 cada una).",
         f"Parte II: {n_d} preguntas de desarrollo ({pts_d} puntos en total). Muestra tu procedimiento con unidades y cifras significativas; la pauta indica cuántos puntos vale cada paso.",
@@ -90,7 +98,7 @@ table.enun th { background: #EEF0FA; }
 
 def build_ensayo_html(spec, targets, labels):
     pregs = spec["preguntas"]; mc = [q for q in pregs if not q.get("desarrollo")]
-    sim = spec.get("simulada")
+    sim = spec.get("simulada"); hay_des = any(q.get("desarrollo") for q in pregs)
     nivel = " · Nivel avanzado" if spec.get("exigencia") == "avanzada" else ""
     det = (f'{len(pregs)} preguntas · {spec["minutos"]} minutos · Código {esc(G.codigo(spec))}' if sim
            else f'{len(pregs)} preguntas{nivel} · Código {esc(G.codigo(spec))}')
@@ -123,20 +131,24 @@ def build_ensayo_html(spec, targets, labels):
     for r in range(rows):
         out.append('<tr style="height:13mm">' + "".join(
             f'<td>{c*rows+r+1} {mc[c*rows+r]["clave"]}</td>' if c*rows+r < len(mc) else '<td class="vacia"></td>' for c in range(4)) + '</tr>')
-    out.append('</table><table class="desres"><thead><tr><th>N°</th><th>Desarrollo · respuesta final</th></tr></thead><tbody>')
-    for k, q in enumerate(pregs, 1):
-        if q.get("desarrollo"):
-            out.append(f'<tr><td class="c">{k}</td><td>{render_math(q["respuesta"])}</td></tr>')
-    out.append('</tbody></table></section>')
+    out.append('</table>')
+    if hay_des:
+        out.append('<table class="desres"><thead><tr><th>N°</th><th>Desarrollo · respuesta final</th></tr></thead><tbody>')
+        for k, q in enumerate(pregs, 1):
+            if q.get("desarrollo"):
+                out.append(f'<tr><td class="c">{k}</td><td>{render_math(q["respuesta"])}</td></tr>')
+        out.append('</tbody></table>')
+    out.append('</section>')
     cl = Counter(q["clave"] for q in mc)
     out.append(f'<section class="pagebreak">{G.mini(spec)}<h2 class="sec">Pauta de corrección</h2><div class="resumen">'
                f'<div><b>{len(pregs)}</b>{EJE}</div><div><b>{" · ".join(f"{L}{cl.get(L,0)}" for L in "ABCDE")}</b>Distribución de claves</div></div>'
                '<table class="pauta"><thead><tr><th>N°</th><th>Clave</th><th>Eje</th><th>Contenido evaluado</th><th>Habilidad</th>'
-               + ('<th>Puntos</th>' if sim else '') + '<th>Origen</th></tr></thead><tbody>')
+               + ('<th>Puntos</th>' if sim and hay_des else '') + '<th>Dificultad</th><th>Origen</th></tr></thead><tbody>')
     for k, q in enumerate(pregs, 1):
         pts = (q["puntos"] if q.get("desarrollo") else 4)
         out.append(f'<tr><td class="c">{k}</td><td class="c">{q["clave"]}</td><td>{EJE}</td><td>{esc(q["contenido"])}</td>'
-                   f'<td>{esc(q["habilidad"])}</td>' + (f'<td class="c">{pts}</td>' if sim else '') + '<td>Original</td></tr>')
+                   f'<td>{esc(q["habilidad"])}</td>' + (f'<td class="c">{pts}</td>' if sim and hay_des else '')
+                   + f'<td>{ {"facil": "Fácil", "media": "Media", "dificil": "Difícil", "muy_dificil": "Muy difícil"}.get(q.get("dificultad"), "—")}</td><td>Original</td></tr>')
     out.append('</tbody></table></section>')
     return G.doc_html(G.ENSAYO_CSS + G.SOL_CSS + CSS_Q, "".join(out))
 
@@ -177,7 +189,8 @@ def build(spec, outdir, cl):
     spec.update({"prueba": "QIM", "tipo": "guia", "carpeta_soluciones": "https://tszenit.cl/soluciones"})
     pregs = spec["preguntas"]
     nd = sum(1 for q in pregs if q.get("desarrollo"))
-    if spec.get("simulada"): assert len(pregs) == 12 and nd == 4 and sum(q["puntos"] for q in pregs if q.get("desarrollo")) == 68
+    if spec.get("simulada") and spec.get("solo_alternativas"): assert len(pregs) == 15 and nd == 0
+    elif spec.get("simulada"): assert len(pregs) == 12 and nd == 4 and sum(q["puntos"] for q in pregs if q.get("desarrollo")) == 68
     else: assert len(pregs) == 23 and nd == 3
     p = pathlib.Path(outdir); p.mkdir(parents=True, exist_ok=True)
     for q in pregs:
